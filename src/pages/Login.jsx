@@ -1,33 +1,36 @@
-﻿import { useState } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store'
-import { ROL_NOMBRE } from '../utils/datos'
+import { usuariosService } from '../services/api'
 
 export default function Login() {
-  const { db, setSesion, reset } = useStore();
-  const [userId, setUserId] = useState(String(db.usuarios[0]?.id || 1));
+  const { setSesion } = useStore();
+  const [email, setEmail] = useState('');
   const [pass, setPass] = useState('');
   const [err, setErr] = useState('');
+  const [loading, setLoading] = useState(false);
   const [faltantes, setFaltantes] = useState({});
   const nav = useNavigate();
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
-    const u = db.usuarios.find(x => x.id === Number(userId));
     const f = {};
-    if (!userId || !u) f.user = true;
-    if (pass.trim() === '') f.pass = true;
+    if (!email.trim()) f.email = true;
+    if (!pass.trim()) f.pass = true;
     setFaltantes(f);
-    if (Object.keys(f).length) { setErr('Completa los campos obligatorios para continuar.'); return; }
+    if (Object.keys(f).length) { setErr('Completa los campos obligatorios.'); return; }
+    
     setErr('');
-    setSesion({ id: u.id, nombre: u.nombre, rol: u.rol });
-    nav('/dashboard');
-  };
-
-  const onReset = () => {
-    if (confirm('Se borrarán los registros actuales y se volverá al estado inicial. ¿Continuar?')) {
-      reset();
-      setPass(''); setErr(''); setFaltantes({});
+    setLoading(true);
+    try {
+      const user = await usuariosService.login(email.trim(), pass);
+      setSesion({ id: user.id || user._id, nombre: user.nombre, email: user.email, rol: user.rol });
+      nav('/dashboard');
+    } catch (error) {
+      console.error(error);
+      setErr(error.response?.data?.error || 'Credenciales inválidas o error de conexión.');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -49,21 +52,18 @@ export default function Login() {
         <form className="login-card" onSubmit={submit} id="login-card" noValidate>
           <img className="login-logo" src="/assets/logo-completo.png" alt="PROASTEC" width="924" height="122" />
           <h2 className="login-h">Ingresar</h2>
-          <p className="muted small" style={{ margin: '0 0 14px' }}>Inicia sesión con tu cuenta asignada. Los permisos dependen de tu rol.</p>
+          <p className="muted small" style={{ margin: '0 0 14px' }}>Inicia sesión con tu correo y contraseña asignada (por defecto contraseña <b>123</b> para los usuarios de prueba).</p>
           <div className="field">
-            <label htmlFor="l-user">Usuario <span className="req">*</span></label>
-            <select id="l-user" className={faltantes.user ? 'campo-invalido' : ''} value={userId} onChange={e => { setUserId(e.target.value); setFaltantes(f => ({ ...f, user: false })); }}>
-              {db.usuarios.map(u => <option key={u.id} value={u.id}>{u.nombre} - {ROL_NOMBRE[u.rol]}</option>)}
-            </select>
+            <label htmlFor="l-email">Correo electrónico <span className="req">*</span></label>
+            <input type="email" id="l-email" className={faltantes.email ? 'campo-invalido' : ''} placeholder="p. ej. carlos@proastec.co" autoComplete="email" value={email} onChange={e => { setEmail(e.target.value); setFaltantes(f => ({ ...f, email: false })); }} />
           </div>
           <div className="field">
             <label htmlFor="l-pass">Contraseña <span className="req">*</span></label>
-            <input type="password" id="l-pass" className={faltantes.pass ? 'campo-invalido' : ''} placeholder="Escribe tu contraseña" autoComplete="off" value={pass} onChange={e => { setPass(e.target.value); setFaltantes(f => ({ ...f, pass: false })); }} />
-            <div className="ayuda">Escribe la contraseña de tu cuenta.</div>
+            <input type="password" id="l-pass" className={faltantes.pass ? 'campo-invalido' : ''} placeholder="Escribe tu contraseña" autoComplete="current-password" value={pass} onChange={e => { setPass(e.target.value); setFaltantes(f => ({ ...f, pass: false })); }} />
+            <div className="ayuda">Contraseña de prueba por defecto: <b>123</b></div>
           </div>
           <div className={"error-forma" + (err ? ' show' : '')} aria-live="polite">{err}</div>
-          <button className="btn" type="submit">Entrar</button>
-          <div className="login-pie"><button className="link-a btn" type="button" onClick={onReset}>Restablecer datos</button></div>
+          <button className="btn" type="submit" disabled={loading}>{loading ? 'Ingresando...' : 'Entrar'}</button>
         </form>
       </div>
     </div>

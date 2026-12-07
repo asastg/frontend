@@ -47,6 +47,7 @@ export const tareasService = {
 
 export const usuariosService = {
   getAll: () => api.get('/usuarios').then(r => r.data),
+  login: (email, password) => api.post('/usuarios/login', { email, password }).then(r => r.data),
   create: (data) => api.post('/usuarios', data).then(r => r.data),
   update: (id, data) => api.put(`/usuarios/${id}`, data).then(r => r.data),
   remove: (id) => api.delete(`/usuarios/${id}`),
