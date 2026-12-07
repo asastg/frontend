@@ -6,6 +6,7 @@ import oportunidadesRouter from './oportunidades.js';
 import cotizacionesRouter from './cotizaciones.js';
 import tareasRouter from './tareas.js';
 import usuariosRouter from './usuarios.js';
+import seedRouter from './seed.js';
 
 const router = Router();
 
@@ -20,5 +21,6 @@ router.use('/oportunidades', oportunidadesRouter);
 router.use('/cotizaciones', cotizacionesRouter);
 router.use('/tareas', tareasRouter);
 router.use('/usuarios', usuariosRouter);
+router.use('/seed', seedRouter);
 
 export default router;
