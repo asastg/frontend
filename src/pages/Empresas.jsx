@@ -1,10 +1,11 @@
-﻿import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useStore } from '../store'
-import { SECTORES, PRODUCTOS, ESTADOS_CLIENTE, puede, nuevaId, hoyISO } from '../utils/datos'
+import { empresasService } from '../services/api'
+import { SECTORES, PRODUCTOS, ESTADOS_CLIENTE, puede, hoyISO } from '../utils/datos'
 
 export default function Empresas() {
-  const { db, update, sesion, notify } = useStore();
+  const { db, refreshDb, sesion, notify } = useStore();
   const [sp, setSp] = useSearchParams();
   const [sec, setSec] = useState('');
   const [prod, setProd] = useState('');
@@ -22,7 +23,7 @@ export default function Empresas() {
       (!sec || e.sector === sec) && (!prod || (e.productos || []).includes(prod)) && (!est || (e.estado || 'Pendiente de contactar') === est) &&
       (!txt || (e.nombre + ' ' + (e.nit || '')).toLowerCase().includes(txt.toLowerCase().trim()))
     )
-    .sort((a, b) => (b.id || 0) - (a.id || 0)),
+    .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)),
   [db.empresas, sec, prod, est, txt]);
 
   useEffect(() => {
@@ -35,7 +36,7 @@ export default function Empresas() {
 
   const toggleProd = (p) => setForm(f => ({ ...f, productos: f.productos.includes(p) ? f.productos.filter(x => x !== p) : [...f.productos, p] }));
 
-  const guardar = (e) => {
+  const guardar = async (e) => {
     e.preventDefault();
     const nombre = form.nombre.trim();
     const f = {};
@@ -45,16 +46,28 @@ export default function Empresas() {
     setFaltantes(f);
     if (Object.keys(f).length) { setErr('Completa los campos obligatorios para continuar.'); return; }
     if (form.nit && db.empresas.some(x => (x.nit || '').toLowerCase() === form.nit.trim().toLowerCase())) { setErr('El NIT ya está registrado. Verifica la información.'); return; }
-    const id = nuevaId(db.empresas);
-    update(d => { d.empresas.push({ id, ...form, nombre, nit: form.nit.trim(), ubicacion: form.ubicacion.trim(), createdAt: hoyISO() }); });
-    setOpen(false); setErr(''); setFaltantes({}); setForm({ nombre: '', nit: '', sector: SECTORES[0], ubicacion: '', fuente: 'Referido', estado: 'Pendiente de contactar', productos: [] });
-    setSec(''); setProd(''); setEst(''); setTxt('');
-    if (sp.get('nuevo')) setSp({});
-    setResaltado(id);
-    notify('Cliente potencial registrado correctamente.');
+    
+    try {
+      const nueva = await empresasService.create({
+        ...form,
+        nombre,
+        nit: form.nit.trim(),
+        ubicacion: form.ubicacion.trim(),
+        createdAt: hoyISO()
+      });
+      await refreshDb();
+      setOpen(false); setErr(''); setFaltantes({}); setForm({ nombre: '', nit: '', sector: SECTORES[0], ubicacion: '', fuente: 'Referido', estado: 'Pendiente de contactar', productos: [] });
+      setSec(''); setProd(''); setEst(''); setTxt('');
+      if (sp.get('nuevo')) setSp({});
+      setResaltado(nueva._id);
+      notify('Cliente potencial registrado correctamente.');
+    } catch (error) {
+      console.error(error);
+      setErr('Error al guardar el cliente en el servidor.');
+    }
   };
 
-  const countOpps = (id) => db.oportunidades.filter(o => o.empresaId === id).length;
+  const countOpps = (id) => db.oportunidades.filter(o => o.empresaId === id || o.empresaId?._id === id).length;
 
   return (
     <>
@@ -72,16 +85,19 @@ export default function Empresas() {
           <div className="table-wrap"><table>
             <thead><tr><th scope="col">Empresa</th><th scope="col">Estado</th><th scope="col" className="ocultar-movil">Sector</th><th scope="col" className="ocultar-movil">Ubicación</th><th scope="col">Fuente</th><th scope="col">Oportunidades</th></tr></thead>
             <tbody>
-              {lista.map(e => (
-                <tr key={e.id} ref={el => { rowRefs.current[e.id] = el; }} className={resaltado === e.id ? 'fila-nueva' : ''}>
-                  <td><Link className="accion-link" to={`/empresa/${e.id}`}>{e.nombre}</Link><div className="meta">NIT {e.nit || 'no registrado'}</div></td>
-                  <td><span className={`b ${e.estado === 'Interesado' ? 'b-verde' : e.estado === 'Contactado' ? 'b-ambar' : 'b-gris'}`}>{e.estado || 'Pendiente de contactar'}</span></td>
-                  <td className="ocultar-movil">{e.sector}</td>
-                  <td className="ocultar-movil">{e.ubicacion || '—'}</td>
-                  <td>{e.fuente}</td>
-                  <td>{countOpps(e.id)}</td>
-                </tr>
-              ))}
+              {lista.map(e => {
+                const eid = e._id || e.id;
+                return (
+                  <tr key={eid} ref={el => { rowRefs.current[eid] = el; }} className={resaltado === eid ? 'fila-nueva' : ''}>
+                    <td><Link className="accion-link" to={`/empresa/${eid}`}>{e.nombre}</Link><div className="meta">NIT {e.nit || 'no registrado'}</div></td>
+                    <td><span className={`b ${e.estado === 'Interesado' ? 'b-verde' : e.estado === 'Contactado' ? 'b-ambar' : 'b-gris'}`}>{e.estado || 'Pendiente de contactar'}</span></td>
+                    <td className="ocultar-movil">{e.sector}</td>
+                    <td className="ocultar-movil">{e.ubicacion || '—'}</td>
+                    <td>{e.fuente}</td>
+                    <td>{countOpps(eid)}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table></div>
         )}
