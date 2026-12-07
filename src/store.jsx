@@ -1,34 +1,115 @@
-﻿/* eslint-disable react-refresh/only-export-components */
+/* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { load, save, seed } from './utils/datos';
+import {
+  empresasService,
+  contactosService,
+  comunicacionesService,
+  oportunidadesService,
+  cotizacionesService,
+  tareasService,
+  usuariosService,
+  seedService,
+} from './services/api';
 
 const StoreCtx = createContext(null);
 
 export function StoreProvider({ children }) {
-  const [db, setDb] = useState(() => load());
+  const [db, setDb] = useState({
+    empresas: [],
+    contactos: [],
+    comunicaciones: [],
+    oportunidades: [],
+    cotizaciones: [],
+    tareas: [],
+    usuarios: [],
+    sesion: JSON.parse(localStorage.getItem('proastec_sesion') || 'null'),
+  });
+  const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null); // {msg, type}
 
-  useEffect(() => { save(db); }, [db]);
+  const refreshDb = useCallback(async () => {
+    try {
+      const [empresas, contactos, comunicaciones, oportunidades, cotizaciones, tareas, usuarios] =
+        await Promise.all([
+          empresasService.getAll(),
+          contactosService.getAll(),
+          comunicacionesService.getAll(),
+          oportunidadesService.getAll(),
+          cotizacionesService.getAll(),
+          tareasService.getAll(),
+          usuariosService.getAll(),
+        ]);
+      setDb(prev => ({
+        ...prev,
+        empresas,
+        contactos,
+        comunicaciones,
+        oportunidades,
+        cotizaciones,
+        tareas,
+        usuarios,
+      }));
+    } catch (err) {
+      console.error('Error cargando datos del backend:', err);
+      notify('Error al conectar con el servidor', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshDb();
+  }, [refreshDb]);
+
+  useEffect(() => {
+    if (db.sesion) {
+      localStorage.setItem('proastec_sesion', JSON.stringify(db.sesion));
+    } else {
+      localStorage.removeItem('proastec_sesion');
+    }
+  }, [db.sesion]);
+
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(null), 3200);
     return () => clearTimeout(t);
   }, [toast]);
 
-  const update = (fn) => setDb(prev => {
-    const next = structuredClone(prev);
-    fn(next);
-    return next;
-  });
-
-  const reset = () => { localStorage.removeItem('proastec_h2_v1'); setDb(seed()); };
-
-  const sesion = db.sesion;
   const setSesion = (s) => setDb(prev => ({ ...prev, sesion: s }));
   const logout = () => setSesion(null);
   const notify = useCallback((msg, type = 'ok') => setToast({ msg, type, id: Date.now() }), []);
 
-  return <StoreCtx.Provider value={{ db, setDb, update, reset, sesion, setSesion, logout, toast, notify }}>{children}</StoreCtx.Provider>;
+  const reset = async () => {
+    try {
+      await seedService.seed();
+      await refreshDb();
+      notify('Base de datos reiniciada con éxito');
+    } catch (err) {
+      console.error(err);
+      notify('La base ya tiene datos o falló el reinicio', 'error');
+    }
+  };
+
+  return (
+    <StoreCtx.Provider
+      value={{
+        db,
+        setDb,
+        refreshDb,
+        reset,
+        sesion: db.sesion,
+        setSesion,
+        logout,
+        toast,
+        notify,
+        loading,
+      }}
+    >
+      {children}
+    </StoreCtx.Provider>
+  );
 }
 
-export function useStore() { return useContext(StoreCtx); }
+export function useStore() {
+  return useContext(StoreCtx);
+}
