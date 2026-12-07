@@ -1,4 +1,5 @@
-﻿import { createContext, useContext, useEffect, useState, useCallback } from 'react';
+﻿/* eslint-disable react-refresh/only-export-components */
+import { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { load, save, seed } from './utils/datos';
 
 const StoreCtx = createContext(null);
