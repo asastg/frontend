@@ -23,6 +23,11 @@ app.get('*', (req, res) => {
   return res.sendFile(path.join(distPath, 'index.html'));
 });
 
+app.use((err, _req, res, _next) => {
+  console.error(err);
+  res.status(500).json({ error: 'Error interno del servidor' });
+});
+
 const port = process.env.PORT || 4000;
 await connectDB(process.env.MONGODB_URI);
 app.listen(port, () => console.log(`[server] escuchando en http://localhost:${port}`));
