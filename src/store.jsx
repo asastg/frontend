@@ -1,4 +1,4 @@
-/* eslint-disable react-refresh/only-export-components */
+/* eslint-disable react-refresh/only-export-components, react-hooks/set-state-in-effect */
 import { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import {
   empresasService,
@@ -26,6 +26,8 @@ export function StoreProvider({ children }) {
   });
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null); // {msg, type}
+
+  const notify = useCallback((msg, type = 'ok') => setToast({ msg, type, id: Date.now() }), []);
 
   const refreshDb = useCallback(async () => {
     try {
@@ -55,7 +57,7 @@ export function StoreProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [notify]);
 
   useEffect(() => {
     refreshDb();
@@ -77,7 +79,6 @@ export function StoreProvider({ children }) {
 
   const setSesion = (s) => setDb(prev => ({ ...prev, sesion: s }));
   const logout = () => setSesion(null);
-  const notify = useCallback((msg, type = 'ok') => setToast({ msg, type, id: Date.now() }), []);
 
   const reset = async () => {
     try {

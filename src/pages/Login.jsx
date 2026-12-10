@@ -24,7 +24,7 @@ export default function Login() {
     setLoading(true);
     try {
       const user = await usuariosService.login(email.trim(), pass);
-      setSesion({ id: user.id || user._id, nombre: user.nombre, email: user.email, rol: user.rol });
+      setSesion({ token: user.token, id: user.id || user._id, nombre: user.nombre, email: user.email, rol: user.rol });
       nav('/dashboard');
     } catch (error) {
       console.error(error);
