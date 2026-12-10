@@ -5,6 +5,34 @@ const api = axios.create({
   headers: { 'Content-Type': 'application/json' },
 });
 
+api.interceptors.request.use((config) => {
+  try {
+    const raw = localStorage.getItem('proastec_sesion');
+    if (raw) {
+      const sesion = JSON.parse(raw);
+      if (sesion && sesion.token) {
+        config.headers.Authorization = `Bearer ${sesion.token}`;
+      }
+    }
+  } catch (e) {
+    console.error(e);
+  }
+  return config;
+}, (error) => Promise.reject(error));
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response && error.response.status === 401) {
+      localStorage.removeItem('proastec_sesion');
+      if (window.location.hash !== '#/login' && window.location.pathname !== '/login') {
+        window.location.href = '/#/login';
+      }
+    }
+    return Promise.reject(error);
+  }
+);
+
 export const empresasService = {
   getAll: () => api.get('/empresas').then(r => r.data),
   create: (data) => api.post('/empresas', data).then(r => r.data),
