@@ -29,7 +29,7 @@ export default function OportunidadDetalle() {
   const [err, setErr] = useState('');
   const [ppForm, setPpForm] = useState({ texto: '', fecha: hoyISO() });
   const [nuevoEstado, setNuevoEstado] = useState('');
-  const [cot, setCot] = useState({ referencia: '', fecha: hoyISO(), seguimiento: true, archivo: null });
+  const [cot, setCot] = useState({ referencia: '', fecha: hoyISO(), seguimiento: true, archivo: null, archivoRaw: null });
   const [tForm, setTForm] = useState({ actividad: '', responsable: sesion?.nombre || '', fecha: hoyISO() });
   const [cierre, setCierre] = useState({ resultado: '', refPedido: '', motivo: '', evidencia: '' });
 
@@ -37,7 +37,7 @@ export default function OportunidadDetalle() {
 
   const openPP = () => { setPpForm({ texto: o.proximaAccion?.texto || '', fecha: o.proximaAccion?.fecha || hoyISO() }); setErr(''); setModal('pp'); };
   const openEstado = () => { const opts = ESTADOS_OPP.filter(s => s !== o.estado); setNuevoEstado(opts[0] || ''); setErr(''); setModal('estado'); };
-  const openCot = () => { const ult = cots[0]; setCot({ referencia: ult ? ult.referencia : 'COT-' + (1050 + (o.id || 1)), fecha: hoyISO(), seguimiento: true, archivo: null }); setErr(''); setModal('cot'); };
+  const openCot = () => { const ult = cots[0]; setCot({ referencia: ult ? ult.referencia : 'COT-' + (1050 + (o.id || 1)), fecha: hoyISO(), seguimiento: true, archivo: null, archivoRaw: null }); setErr(''); setModal('cot'); };
   const openTarea = () => { setTForm({ actividad: '', responsable: sesion?.nombre || '', fecha: hoyISO() }); setErr(''); setModal('tarea'); };
   const openCierre = () => { setCierre({ resultado: '', refPedido: '', motivo: '', evidencia: '' }); setErr(''); setModal('cierre'); };
 
@@ -74,32 +74,50 @@ export default function OportunidadDetalle() {
   };
 
   const onFile = (file) => {
-    if (!file) { setCot(c => ({ ...c, archivo: null })); return; }
+    if (!file) { setCot(c => ({ ...c, archivo: null, archivoRaw: null })); return; }
     const ext = (file.name.split('.').pop() || '').toLowerCase();
     const kb = Math.round(file.size / 1024);
-    if (!EXT_OK.includes(ext)) { setErr('Formato no admitido. Solo PDF, Word o Excel.'); setCot(c => ({ ...c, archivo: null })); return; }
-    if (kb > TAM_MAX_KB) { setErr('El archivo supera el límite de 10 MB.'); setCot(c => ({ ...c, archivo: null })); return; }
-    setErr(''); setCot(c => ({ ...c, archivo: { nombre: file.name, sizeKb: kb } }));
+    if (ext !== 'pdf') { setErr('Solo se permiten archivos PDF para visualización directa.'); setCot(c => ({ ...c, archivo: null, archivoRaw: null })); return; }
+    if (kb > TAM_MAX_KB) { setErr('El archivo supera el límite de 10 MB.'); setCot(c => ({ ...c, archivo: null, archivoRaw: null })); return; }
+    setErr(''); setCot(c => ({ ...c, archivo: { nombre: file.name, sizeKb: kb }, archivoRaw: file }));
   };
 
   const guardarCot = async (ev) => {
     ev.preventDefault();
     const ref = cot.referencia.trim();
     if (!ref || !cot.fecha) { setErr('Completa los campos obligatorios para continuar.'); return; }
-    if (!cot.archivo) { setErr('Adjunte el archivo de la propuesta (PDF, Word o Excel, máximo 10 MB).'); return; }
+    if (!cot.archivoRaw) { setErr('Adjunte el archivo PDF de la propuesta (máximo 10 MB).'); return; }
     try {
+      const formData = new FormData();
+      formData.append('oppId', oppId);
+      formData.append('referencia', ref);
+      formData.append('fecha', cot.fecha);
+      formData.append('archivo', cot.archivoRaw);
+      formData.append('seguimiento', cot.seguimiento ? 'true' : 'false');
+      formData.append('vigente', 'true');
+
+      await cotizacionesService.create(formData);
+      
       const misma = cots.filter(c => c.referencia === ref);
       const version = misma.length ? Math.max(...misma.map(c => c.version)) + 1 : 1;
-      await cotizacionesService.create({ oppId, referencia: ref, version, fecha: cot.fecha, archivo: cot.archivo, vigente: true });
-      const historial = [...(o.historial || []), { fecha: hoyISO(), usuario: sesion.nombre, detalle: `Cotización ${ref} v${version} guardada.` }];
+      const historial = [...(o.historial || []), { fecha: hoyISO(), usuario: sesion.nombre, detalle: `Cotización ${ref} v${version} guardada (PDF subido).` }];
       await oportunidadesService.update(oppId, { historial });
+      
       await refreshDb();
       setModal(null);
       notify('Cotización guardada como versión vigente.');
     } catch (error) {
       console.error(error);
-      setErr('Error al guardar cotización.');
+      setErr('Error al guardar cotización y subir PDF.');
     }
+  };
+
+  const verPdf = (url) => {
+    if (!url) {
+      notify('Esta versión antigua no tiene un PDF asociado.', 'warn');
+      return;
+    }
+    window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   const guardarTarea = async (ev) => {
@@ -194,10 +212,10 @@ export default function OportunidadDetalle() {
         <div className="titulo-bloque"><h2>Cotizaciones y versiones</h2>{!cerrada && puede(sesion,'cotizar') && <button className="btn mini" onClick={openCot}>+ Nueva versión</button>}</div>
         {cots.length === 0 ? <div className="empty">Sin cotizaciones registradas. La propuesta vigente quedará aquí con sus versiones.</div> : (
           <div className="table-wrap"><table><thead><tr><th scope="col">Referencia</th><th scope="col">Versión</th><th scope="col">Fecha</th><th scope="col" className="ocultar-movil">Archivo</th><th scope="col">Estado</th></tr></thead>
-            <tbody>{cots.map(c => <tr key={c._id || c.id}><td>{c.referencia}</td><td>v{c.version}</td><td>{fmtFecha(c.fecha)}</td><td className="ocultar-movil small">{c.archivo?.nombre} ({c.archivo?.sizeKb} KB)</td><td>{c.vigente ? <span className="b b-verde">Vigente</span> : <span className="b b-gris">Anterior</span>}</td></tr>)}</tbody>
+            <tbody>{cots.map(c => <tr key={c._id || c.id} className={c.pdfUrl ? 'clickable' : ''} onClick={() => verPdf(c.pdfUrl)} title={c.pdfUrl ? 'Clic para abrir PDF' : 'Sin PDF disponible'}><td>{c.referencia}</td><td>v{c.version}</td><td>{fmtFecha(c.fecha)}</td><td className="ocultar-movil small">{c.archivo?.nombre} ({c.archivo?.sizeKb} KB)</td><td>{c.vigente ? <span className="b b-verde">Vigente</span> : <span className="b b-gris">Anterior</span>}</td></tr>)}</tbody>
           </table></div>
         )}
-        <p className="tiny muted" style={{ marginTop: 10 }}>Al guardar una nueva versión, la anterior se conserva como “Anterior” y se programa una tarea de seguimiento a 5 días.</p>
+        <p className="tiny muted" style={{ marginTop: 10 }}>Al guardar una nueva versión, la anterior se conserva como “Anterior” y se programa una tarea de seguimiento a 5 días. <b>Haz clic en una fila para abrir su PDF en una pestaña nueva.</b></p>
       </div>
 
       <div className="card">
@@ -254,9 +272,9 @@ export default function OportunidadDetalle() {
             <div className="form-grid">
               <div className="field"><label>Referencia <span className="req">*</span></label><input value={cot.referencia} onChange={ev => setCot({ ...cot, referencia: ev.target.value })} /><div className="ayuda">Misma referencia = nueva versión de la propuesta.</div></div>
               <div className="field"><label>Fecha <span className="req">*</span></label><input type="date" value={cot.fecha} onChange={ev => setCot({ ...cot, fecha: ev.target.value })} /></div>
-              <div className="field d"><label>Archivo de la propuesta <span className="req">*</span> (PDF, Word o Excel, máx. 10 MB)</label>
-                <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx" onChange={ev => onFile(ev.target.files?.[0])} />
-                <div className="ayuda">{cot.archivo ? <span style={{ color: 'var(--verde)', fontWeight: 700 }}>{cot.archivo.nombre} · {cot.archivo.sizeKb} KB — formato válido ✓</span> : 'Seleccione un archivo.'}</div>
+              <div className="field d"><label>Archivo de la propuesta <span className="req">*</span> (PDF únicamente, máx. 10 MB)</label>
+                <input type="file" accept=".pdf" onChange={ev => onFile(ev.target.files?.[0])} />
+                <div className="ayuda">{cot.archivo ? <span style={{ color: 'var(--verde)', fontWeight: 700 }}>{cot.archivo.nombre} · {cot.archivo.sizeKb} KB — formato válido ✓</span> : 'Seleccione un archivo PDF.'}</div>
               </div>
               <div className="field d"><label style={{ cursor: 'pointer' }}><input type="checkbox" checked={cot.seguimiento} onChange={ev => setCot({ ...cot, seguimiento: ev.target.checked })} style={{ marginRight: 6 }} /> Programar tarea de seguimiento a 5 días</label></div>
             </div>
