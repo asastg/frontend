@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useStore } from '../store'
-import { ESTADOS_OPP, ORIGENES, PRODUCTOS, puede, nuevaId, hoyISO, fmtFecha, esVencida } from '../utils/datos'
+import { oportunidadesService } from '../services/api'
+import { ESTADOS_OPP, ORIGENES, PRODUCTOS, puede, hoyISO, fmtFecha, esVencida } from '../utils/datos'
 
 export default function Oportunidades() {
-  const { db, update, sesion, notify } = useStore();
+  const { db, refreshDb, sesion, notify } = useStore();
   const nav = useNavigate();
   const [sp, setSp] = useSearchParams();
   const [fEstado, setFEstado] = useState('');
@@ -19,9 +20,9 @@ export default function Oportunidades() {
     .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')),
     [db.oportunidades, fEstado, fResp]);
 
-  const guardar = (e) => {
+  const guardar = async (e) => {
     e.preventDefault();
-    const empresaId = Number(form.empresaId);
+    const empresaId = form.empresaId;
     const necesidad = form.necesidad.trim();
     const pp = form.pp.trim();
     const f = {};
@@ -33,23 +34,29 @@ export default function Oportunidades() {
     if (!form.ppFecha) f.ppFecha = true;
     setFaltantes(f);
     if (Object.keys(f).length) { setErr('Completa los campos obligatorios para continuar.'); return; }
-    const hoy = hoyISO();
-    const id = nuevaId(db.oportunidades);
-    update(d => {
-      const o = {
-        id, ref: 'OPP-' + (100 + id), empresaId, necesidad, producto: form.producto,
-        origen: form.origen, responsable: form.responsable, estado: 'Nueva',
+    
+    try {
+      const nueva = await oportunidadesService.create({
+        empresaId,
+        necesidad,
+        producto: form.producto,
+        origen: form.origen,
+        responsable: form.responsable,
+        estado: 'Nueva',
         proximaAccion: { texto: pp, fecha: form.ppFecha },
-        createdAt: hoy, cierre: null,
-        historial: [{ fecha: hoy, usuario: sesion.nombre, detalle: 'Creación de oportunidad.' }]
-      };
-      d.oportunidades.push(o);
-    });
-    setOpen(false); setErr('');
-    setForm({ empresaId: '', necesidad: '', producto: PRODUCTOS[0], origen: '', responsable: sesion?.nombre || '', pp: '', ppFecha: hoyISO() });
-    if (sp.get('nuevo')) setSp({});
-    notify(`Oportunidad OPP-${100 + id} creada.`);
-    nav(`/oportunidad/${id}`);
+        createdAt: hoyISO(),
+        historial: [{ fecha: hoyISO(), usuario: sesion.nombre, detalle: 'Creación de oportunidad.' }]
+      });
+      await refreshDb();
+      setOpen(false); setErr('');
+      setForm({ empresaId: '', necesidad: '', producto: PRODUCTOS[0], origen: '', responsable: sesion?.nombre || '', pp: '', ppFecha: hoyISO() });
+      if (sp.get('nuevo')) setSp({});
+      notify(`Oportunidad ${nueva.ref || ''} creada.`);
+      nav(`/oportunidad/${nueva._id || nueva.id}`);
+    } catch (error) {
+      console.error(error);
+      setErr(error.response?.data?.error || 'Error al registrar oportunidad en el servidor.');
+    }
   };
 
   const badgeEstado = (estado) => {
@@ -72,12 +79,13 @@ export default function Oportunidades() {
             <thead><tr><th scope="col">Ref.</th><th scope="col">Empresa</th><th scope="col">Estado</th><th scope="col" className="ocultar-movil">Responsable</th><th scope="col">Próxima acción</th></tr></thead>
             <tbody>
               {lista.map(o => {
-                const emp = db.empresas.find(x => x.id === o.empresaId);
+                const oid = o._id || o.id;
+                const emp = db.empresas.find(x => (x._id === o.empresaId || x.id === o.empresaId || x._id === o.empresaId?._id));
                 const cerrada = o.estado === 'Ganada' || o.estado === 'Perdida';
                 const vencida = !cerrada && o.proximaAccion && esVencida(o.proximaAccion.fecha);
                 return (
-                  <tr key={o.id}>
-                    <td><Link className="accion-link" to={`/oportunidad/${o.id}`}>{o.ref}</Link></td>
+                  <tr key={oid}>
+                    <td><Link className="accion-link" to={`/oportunidad/${oid}`}>{o.ref}</Link></td>
                     <td>{emp?.nombre || '—'}</td>
                     <td>{badgeEstado(o.estado)}</td>
                     <td className="ocultar-movil">{o.responsable}</td>
@@ -100,11 +108,11 @@ export default function Oportunidades() {
             <div className="m-head"><h2>Registrar oportunidad</h2><button className="m-x" onClick={() => { setOpen(false); setErr(''); setFaltantes({}); if (sp.get('nuevo')) setSp({}); }}>✕</button></div>
             <form onSubmit={guardar}>
               <div className="form-grid">
-                <div className="field"><label>Cliente <span className="req">*</span></label><select className={faltantes.empresaId ? 'campo-invalido' : ''} value={form.empresaId} onChange={e => { setForm({ ...form, empresaId: e.target.value }); setFaltantes(f=>({...f,empresaId:false})); }}><option value="">Seleccione un cliente...</option>{db.empresas.map(e => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></div>
+                <div className="field"><label>Cliente <span className="req">*</span></label><select className={faltantes.empresaId ? 'campo-invalido' : ''} value={form.empresaId} onChange={e => { setForm({ ...form, empresaId: e.target.value }); setFaltantes(f=>({...f,empresaId:false})); }}><option value="">Seleccione un cliente...</option>{db.empresas.map(e => <option key={e._id || e.id} value={e._id || e.id}>{e.nombre}</option>)}</select></div>
                 <div className="field d"><label>Necesidad <span className="req">*</span></label><textarea className={faltantes.necesidad ? 'campo-invalido' : ''} value={form.necesidad} onChange={e => { setForm({ ...form, necesidad: e.target.value }); setFaltantes(f=>({...f,necesidad:false})); }} placeholder="¿Qué necesita el cliente? (referencia a pieza, plano o muestra)" /></div>
                 <div className="field"><label>Producto de interés</label><select value={form.producto} onChange={e => setForm({ ...form, producto: e.target.value })}>{PRODUCTOS.map(p => <option key={p}>{p}</option>)}</select></div>
                 <div className="field"><label>Origen <span className="req">*</span></label><select className={faltantes.origen ? 'campo-invalido' : ''} value={form.origen} onChange={e => { setForm({ ...form, origen: e.target.value }); setFaltantes(f=>({...f,origen:false})); }}><option value="">Seleccione...</option>{ORIGENES.map(o => <option key={o}>{o}</option>)}</select></div>
-                <div className="field"><label>Responsable <span className="req">*</span></label><select className={faltantes.responsable ? 'campo-invalido' : ''} value={form.responsable} onChange={e => { setForm({ ...form, responsable: e.target.value }); setFaltantes(f=>({...f,responsable:false})); }}>{db.usuarios.map(u => <option key={u.id} value={u.nombre}>{u.nombre}</option>)}</select></div>
+                <div className="field"><label>Responsable <span className="req">*</span></label><select className={faltantes.responsable ? 'campo-invalido' : ''} value={form.responsable} onChange={e => { setForm({ ...form, responsable: e.target.value }); setFaltantes(f=>({...f,responsable:false})); }}>{db.usuarios.map(u => <option key={u._id || u.id} value={u.nombre}>{u.nombre}</option>)}</select></div>
                 <div className="field d"><label>Próxima acción <span className="req">*</span></label>
                   <div className="form-grid" style={{ gap: 8, gridTemplateColumns: '2fr 1fr' }}>
                     <input type="text" className={faltantes.pp ? 'campo-invalido' : ''} value={form.pp} onChange={e => { setForm({ ...form, pp: e.target.value }); setFaltantes(f=>({...f,pp:false})); }} placeholder="p. ej. Llamar para confirmar requerimiento" />
@@ -113,7 +121,7 @@ export default function Oportunidades() {
                 </div>
               </div>
               <div className={"error-forma" + (err ? ' show' : '')}>{err}</div>
-              <div className="m-pie"><button type="button" className="btn secundario" onClick={() => { setOpen(false); setErr(''); setFaltantes({}); if (sp.get('nuevo')) setSp({}); }}>Cancelar</button><button className="btn" type="submit">Crear oportunidad</button></div>
+              <div className="m-pie"><button type="button" className="btn secundario" onClick={() => { setOpen(false); setErr(''); setFaltantes({}); if (sp.get('nuevo')) setSp({}); }}>Cancelar</button><button className="btn" type="submit">Registrar oportunidad</button></div>
             </form>
           </div>
         </div>
