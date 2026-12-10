@@ -31,25 +31,26 @@ export function StoreProvider({ children }) {
 
   const refreshDb = useCallback(async () => {
     try {
-      const [empresas, contactos, comunicaciones, oportunidades, cotizaciones, tareas, usuarios] =
-        await Promise.all([
-          empresasService.getAll(),
-          contactosService.getAll(),
-          comunicacionesService.getAll(),
-          oportunidadesService.getAll(),
-          cotizacionesService.getAll(),
-          tareasService.getAll(),
-          usuariosService.getAll(),
-        ]);
+      const results = await Promise.allSettled([
+        empresasService.getAll(),
+        contactosService.getAll(),
+        comunicacionesService.getAll(),
+        oportunidadesService.getAll(),
+        cotizacionesService.getAll(),
+        tareasService.getAll(),
+        usuariosService.getAll(),
+      ]);
+      const getData = (idx, fallback = []) => (results[idx].status === 'fulfilled' ? results[idx].value : fallback);
+
       setDb(prev => ({
         ...prev,
-        empresas,
-        contactos,
-        comunicaciones,
-        oportunidades,
-        cotizaciones,
-        tareas,
-        usuarios,
+        empresas: getData(0),
+        contactos: getData(1),
+        comunicaciones: getData(2),
+        oportunidades: getData(3),
+        cotizaciones: getData(4),
+        tareas: getData(5),
+        usuarios: getData(6),
       }));
     } catch (err) {
       console.error('Error cargando datos del backend:', err);
@@ -61,7 +62,7 @@ export function StoreProvider({ children }) {
 
   useEffect(() => {
     refreshDb();
-  }, [refreshDb]);
+  }, [refreshDb, db.sesion]);
 
   useEffect(() => {
     if (db.sesion) {

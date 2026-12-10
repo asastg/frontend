@@ -52,7 +52,7 @@ export default function Login() {
         <form className="login-card" onSubmit={submit} id="login-card" noValidate>
           <img className="login-logo" src="/assets/logo-completo.png" alt="PROASTEC" width="924" height="122" />
           <h2 className="login-h">Ingresar</h2>
-          <p className="muted small" style={{ margin: '0 0 14px' }}>Inicia sesión con tu correo y contraseña asignada (por defecto contraseña <b>123</b> para los usuarios de prueba).</p>
+          <p className="muted small" style={{ margin: '0 0 14px' }}>Inicia sesión con tu correo y contraseña asignada.</p>
           <div className="field">
             <label htmlFor="l-email">Correo electrónico <span className="req">*</span></label>
             <input type="email" id="l-email" className={faltantes.email ? 'campo-invalido' : ''} placeholder="p. ej. carlos@proastec.co" autoComplete="email" value={email} onChange={e => { setEmail(e.target.value); setFaltantes(f => ({ ...f, email: false })); }} />
@@ -60,7 +60,6 @@ export default function Login() {
           <div className="field">
             <label htmlFor="l-pass">Contraseña <span className="req">*</span></label>
             <input type="password" id="l-pass" className={faltantes.pass ? 'campo-invalido' : ''} placeholder="Escribe tu contraseña" autoComplete="current-password" value={pass} onChange={e => { setPass(e.target.value); setFaltantes(f => ({ ...f, pass: false })); }} />
-            <div className="ayuda">Contraseña de prueba por defecto: <b>123</b></div>
           </div>
           <div className={"error-forma" + (err ? ' show' : '')} aria-live="polite">{err}</div>
           <button className="btn" type="submit" disabled={loading}>{loading ? 'Ingresando...' : 'Entrar'}</button>

@@ -405,9 +405,14 @@ tbody tr:last-child td{border-bottom:none}
 .login-h{font-size:24px;color:#18324a;margin-bottom:4px}
 .login-card .field label{font-weight:600;color:#2a3f55}
 .login-card input,.login-card select{
+  width:100%;
+  box-sizing:border-box;
+  padding:10px 14px;
+  font-size:14px;
   border:1px solid #cfdbe7;
   background:#fbfcfe;
   min-height:44px;
+  border-radius:8px;
 }
 .login-card input:focus,.login-card select:focus{
   border-color:#4f9a7a;
