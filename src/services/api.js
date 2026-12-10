@@ -62,7 +62,11 @@ export const oportunidadesService = {
 
 export const cotizacionesService = {
   getAll: () => api.get('/cotizaciones').then(r => r.data),
-  create: (data) => api.post('/cotizaciones', data).then(r => r.data),
+  create: (data) => {
+    // Si los datos son FormData, no forzamos el Content-Type para que el navegador ponga el boundary
+    const config = data instanceof FormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : {};
+    return api.post('/cotizaciones', data, config).then(r => r.data);
+  },
   remove: (id) => api.delete(`/cotizaciones/${id}`),
 };
 

@@ -457,7 +457,11 @@ tbody tr:last-child td{border-bottom:none}
 }
 .login-pie .btn.link-a:hover,.login-pie .link-a.btn:hover{
   color:#1a6a50;
-  background:transparent;
-  box-shadow:none;
-  filter:none;
+}
+.table-wrap tr.clickable {
+  cursor: pointer;
+  transition: background .15s ease;
+}
+.table-wrap tr.clickable:hover {
+  background: #f2f7f5;
 }
